@@ -70,7 +70,10 @@ vim.opt.termguicolors = true
 vim.opt.autoread = true
 
 vim.diagnostic.config {
-	virtual_text = true,
+	-- virtual_text = true prints the full error inline on the right,
+	-- but long messages get cut off and can't be scrolled.
+	-- Disabled: use K (hover), <leader>xx (Trouble), ]d/[d] (navigate) instead.
+	virtual_text = false,
 	update_in_insert = true,
 	signs = {
 		text = {

@@ -424,3 +424,26 @@ vim.keymap.set('n', '<C-PageUp>', '<cmd>bprevious<CR>', { desc = 'Previous tab (
 --
 vim.keymap.set('n', '<C-u>', '<C-u>zz', { desc = 'half scroll and center cursor' })
 vim.keymap.set('n', '<C-d>', '<C-d>zz', { desc = 'half scroll and center cursor' })
+
+-- ── Select entire line ────────────────────────────────────────────────
+-- In Normal mode:  V  selects the whole current line (Visual line mode)
+--                  yy  yanks (copies) the whole line
+--                  dd  deletes/cuts the whole line
+--                  Y   yanks the whole line
+-- In Visual mode:  V  (already in visual) then j/k to expand line-wise
+
+-- ── Move lines up / down (VS Code: Alt + Arrow) ───────────────────────
+-- Alt+Arrow keys are often intercepted by terminals/window managers.
+-- We use Alt+j / Alt+k which work reliably everywhere.
+
+-- Normal mode: move current line up / down
+vim.keymap.set('n', '<A-k>', ':m .-2<CR>==', { desc = 'Move line up' })
+vim.keymap.set('n', '<A-j>', ':m .+1<CR>==', { desc = 'Move line down' })
+
+-- Visual mode: move selected lines up / down (keeps selection)
+vim.keymap.set('v', '<A-k>', ":m '<-2<CR>gv=gv", { desc = 'Move selection up' })
+vim.keymap.set('v', '<A-j>', ":m '>+1<CR>gv=gv", { desc = 'Move selection down' })
+
+-- Insert mode: move current line up / down (returns to insert after)
+vim.keymap.set('i', '<A-k>', '<Esc>:m .-2<CR>==gi', { desc = 'Move line up' })
+vim.keymap.set('i', '<A-j>', '<Esc>:m .+1<CR>==gi', { desc = 'Move line down' })

@@ -131,6 +131,59 @@ return {
         --  For example, in C this would take you to the header.
         map('gD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
 
+        -- Hover documentation (VSCode-style hover on symbol) with toggle + auto-dismiss
+        local hover_win_id = nil
+
+        local function close_hover()
+          if hover_win_id and vim.api.nvim_win_is_valid(hover_win_id) then
+            vim.api.nvim_win_close(hover_win_id, true)
+          end
+          hover_win_id = nil
+        end
+
+        local function find_hover_win()
+          for _, win in ipairs(vim.api.nvim_list_wins()) do
+            local config = vim.api.nvim_win_get_config(win)
+            if config.relative ~= '' then
+              return win
+            end
+          end
+          return nil
+        end
+
+        map('K', function()
+          -- Toggle: close if already open
+          if hover_win_id and vim.api.nvim_win_is_valid(hover_win_id) then
+            close_hover()
+            return
+          end
+          -- Close any existing hover window
+          local existing = find_hover_win()
+          if existing then
+            close_hover()
+            return
+          end
+          -- Open hover with error handling (first-time LSP may not be ready)
+          local ok, err = pcall(vim.lsp.buf.hover)
+          if not ok then
+            vim.notify('LSP hover not ready yet. Press K again.', vim.log.levels.WARN)
+            return
+          end
+          -- Track the newly opened hover window
+          vim.defer_fn(function()
+            local win = find_hover_win()
+            if win then hover_win_id = win end
+          end, 30)
+        end, 'Hover Documentation (toggle)')
+
+        -- Auto-dismiss hover when you move the cursor (press j / k / h / l in Normal mode)
+        vim.api.nvim_create_autocmd('CursorMoved', {
+          group = vim.api.nvim_create_augroup('prat-hover-dismiss', { clear = true }),
+          callback = function()
+            close_hover()
+          end,
+        })
+
         -- The following two autocommands are used to highlight references of the
         -- word under your cursor when your cursor rests there for a little while.
         --    See `:help CursorHold` for information about when this is executed

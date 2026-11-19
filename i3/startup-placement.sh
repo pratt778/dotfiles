@@ -38,7 +38,7 @@ launch_on_ws () {
     return 0
 }
 
-# Firefox → workspace 1 (fresh instance so this never hijacks an existing one).
-launch_on_ws 1 firefox firefox --new-instance &
+# Min → workspace 1 (fresh instance so this never hijacks an existing one).
+launch_on_ws 1 Min min &
 
 wait || true

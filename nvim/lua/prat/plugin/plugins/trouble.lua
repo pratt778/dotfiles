@@ -5,7 +5,7 @@ return {
   keys = {
     {
       '<leader>xx',
-      '<cmd>Trouble diagnostics toggle<cr>',
+      '<cmd>Trouble diagnostics toggle focus=true<cr>',
       desc = 'Diagnostics (Trouble)',
     },
     {
@@ -32,6 +32,11 @@ return {
       '<leader>xQ',
       '<cmd>Trouble qflist toggle<cr>',
       desc = 'Quickfix List (Trouble)',
+    },
+    {
+      '<leader>xq',
+      '<cmd>Trouble close<cr>',
+      desc = 'Close Trouble panel',
     },
   },
 }

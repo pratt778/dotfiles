@@ -75,6 +75,13 @@ return {
       end,
       desc = 'Debug: Set Breakpoint',
     },
+    {
+      'B',
+      function()
+        require('dap').set_breakpoint(vim.fn.input 'Breakpoint condition: ')
+      end,
+      desc = 'Debug: Set Breakpoint (B key)',
+    },
     -- Toggle to see last session result. Without this, you can't see session output in case of unhandled exception.
     {
       '<F7>',

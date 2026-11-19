@@ -16,6 +16,12 @@ end
 vim.g.loaded_netrw = 1
 vim.g.loaded_netrwPlugin = 1
 
+-- ── Mode Indicator: different cursor colors & shapes per mode ──────────
+-- Normal mode: block cursor (green)
+-- Insert mode: vertical bar cursor (orange)
+vim.api.nvim_set_hl(0, 'Cursor', { fg = '#000000', bg = '#00ff00' })   -- Normal: black text on green
+vim.api.nvim_set_hl(0, 'CursorInsert', { fg = '#000000', bg = '#ff9900' }) -- Insert: black text on orange
+
 -- `nvim .` or `nvim` (no file args) = pick up where you left off: restore the
 -- last session (your previous file opens) and show the project tree as a sidebar.
 vim.api.nvim_create_autocmd('VimEnter', {
@@ -35,52 +41,36 @@ vim.api.nvim_create_autocmd('VimEnter', {
     end
 
     vim.defer_fn(function()
-      -- Restore the session saved for THIS project (opens your last file(s))
+      -- persistence.nvim auto-loads on VimEnter (load_on_startup = true).
+      -- Call it explicitly as a fallback to ensure session is restored.
       local ok = pcall(function()
         require('persistence').load()
       end)
 
-      -- Find a real file buffer from the session (not neo-tree, not a dir)
-      local file_buf
-      for _, info in ipairs(vim.fn.getbufinfo { buflisted = 1 }) do
-        local name = vim.api.nvim_buf_get_name(info.bufnr)
-        if
-          name ~= ''
-          and vim.bo[info.bufnr].buftype == ''
-          and not name:find('neo%-tree')
-          and vim.fn.isdirectory(name) ~= 1
-        then
-          file_buf = info.bufnr
+      -- Clean up duplicate neo-tree windows (keep one on the left)
+      local tree_wins = {}
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.api.nvim_buf_get_name(b):find('neo%-tree') or vim.bo[b].filetype == 'neo-tree' then
+          table.insert(tree_wins, w)
+        end
+      end
+      for i, w in ipairs(tree_wins) do
+        if i > 1 and vim.api.nvim_win_is_valid(w) then
+          pcall(vim.api.nvim_win_close, w, true)
+        end
+      end
+      -- Open neo-tree sidebar on the left if none exists
+      local has_tree = false
+      for _, w in ipairs(vim.api.nvim_list_wins()) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.api.nvim_buf_get_name(b):find('neo%-tree') or vim.bo[b].filetype == 'neo-tree' then
+          has_tree = true
           break
         end
       end
-
-      if file_buf then
-        -- Your file takes the main window; tree becomes a left sidebar
-        vim.api.nvim_win_set_buf(0, file_buf)
-        -- Close any tree windows and wipe any tree buffers the session restored — we open exactly ONE clean instance
-        local restored_trees = {}
-        for _, w in ipairs(vim.api.nvim_list_wins()) do
-          local b = vim.api.nvim_win_get_buf(w)
-          if vim.api.nvim_buf_get_name(b):find('neo%-tree') or vim.bo[b].filetype == 'neo-tree' then
-            table.insert(restored_trees, w)
-          end
-        end
-        for _, w in ipairs(restored_trees) do
-          if vim.api.nvim_win_is_valid(w) then
-            pcall(vim.api.nvim_win_close, w, true)
-          end
-        end
-        -- Wipe any neo-tree buffers lingering in memory so name collisions never happen
-        for _, b in ipairs(vim.api.nvim_list_bufs()) do
-          if vim.api.nvim_buf_is_valid(b) then
-            local name = vim.api.nvim_buf_get_name(b)
-            if name:find('neo%-tree') or vim.bo[b].filetype == 'neo-tree' then
-              pcall(vim.api.nvim_buf_delete, b, { force = true })
-            end
-          end
-        end
-        local show_ok, show_err = pcall(function()
+      if not has_tree then
+        pcall(function()
           require('neo-tree.command').execute {
             action = 'show',
             source = 'filesystem',
@@ -88,48 +78,24 @@ vim.api.nvim_create_autocmd('VimEnter', {
             dir = vim.fn.getcwd(),
           }
         end)
-        -- Keep focus on your file if the tree or an empty buffer grabbed it
-        vim.defer_fn(function()
-          local cur = vim.api.nvim_buf_get_name(0)
-          if cur:find('neo%-tree') or cur == '' then
-            for _, w in ipairs(vim.api.nvim_list_wins()) do
-              local b = vim.api.nvim_win_get_buf(w)
-              local n = vim.api.nvim_buf_get_name(b)
-              if n ~= '' and vim.bo[b].buftype == '' and not n:find('neo%-tree') then
-                vim.api.nvim_set_current_win(w)
-                break
-              end
+      end
+      -- Ensure focus is on a real file window (not neo-tree, not empty)
+      vim.defer_fn(function()
+        local cur = vim.api.nvim_buf_get_name(0)
+        if cur == '' or cur:find('neo%-tree') then
+          for _, w in ipairs(vim.api.nvim_list_wins()) do
+            local b = vim.api.nvim_win_get_buf(w)
+            local n = vim.api.nvim_buf_get_name(b)
+            if n ~= '' and vim.bo[b].buftype == '' and not n:find('neo%-tree') then
+              vim.api.nvim_set_current_win(w)
+              break
             end
           end
-        end, 250)
-      else
-        -- No previous session: take over the window with the tree, like before
-        pcall(function()
-          require('neo-tree.command').execute {
-            action = 'show',
-            source = 'filesystem',
-            position = 'current',
-            dir = vim.fn.getcwd(),
-          }
-        end)
-        if not ok then
-          vim.notify('No previous session — browse with the tree (l / Enter)', vim.log.levels.INFO)
-        else
-          vim.notify('No file to restore — browse with the tree (l / Enter)', vim.log.levels.INFO)
         end
-      end
+      end, 200)
 
-      -- Wipe leftover directory buffers and close empty leftover windows
+      -- Close stray [No Name] split windows (never touch neo-tree windows)
       vim.defer_fn(function()
-        for _, b in ipairs(vim.api.nvim_list_bufs()) do
-          local n = vim.api.nvim_buf_get_name(b)
-          if n ~= '' and vim.fn.isdirectory(n) == 1 then
-            pcall(vim.api.nvim_buf_delete, b, { force = true })
-          end
-        end
-
-        -- Close stray [No Name] split windows (collect first, then close;
-        -- never touch neo-tree windows)
         local stray = {}
         for _, w in ipairs(vim.api.nvim_list_wins()) do
           if w ~= vim.api.nvim_get_current_win() then
@@ -150,7 +116,7 @@ vim.api.nvim_create_autocmd('VimEnter', {
             pcall(vim.api.nvim_win_close, w, true)
           end
         end
-      end, 200)
+      end, 300)
     end, 10)
   end,
 })
@@ -166,11 +132,54 @@ vim.api.nvim_create_autocmd('TextYankPost', {
   end,
 })
 
+-- Close Trouble panel with <Esc> when focused inside it
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = 'Trouble',
+  callback = function()
+    vim.keymap.set('n', '<Esc>', '<cmd>close<cr>', { buffer = true, desc = 'Close Trouble' })
+  end,
+})
+
+-- ── Mode Indicator: cursor shape changes between Insert and Normal ────
+-- When you press ;; to exit Insert, cursor becomes a block.
+-- When you enter Insert (i, a, o, etc.), cursor becomes a vertical bar.
+-- This gives you an instant visual cue of which mode you are in.
+vim.api.nvim_create_autocmd('InsertEnter', {
+  group = vim.api.nvim_create_augroup('prat-mode-indicator', { clear = true }),
+  callback = function()
+    vim.opt.guicursor = 'i:ver25-CursorInsert,n-v-c:block-Cursor'
+  end,
+})
+
+vim.api.nvim_create_autocmd('InsertLeave', {
+  group = vim.api.nvim_create_augroup('prat-mode-indicator', { clear = true }),
+  callback = function()
+    vim.opt.guicursor = 'n-v-c:block-Cursor,i:ver25-CursorInsert'
+  end,
+})
+
 -- Close Neo-tree cleanly on exit before saving sessions so it is never serialized into session files
 vim.api.nvim_create_autocmd('VimLeavePre', {
-  desc = 'Close Neo-tree before saving session on exit',
+  desc = 'Save session and close Neo-tree on exit',
   group = vim.api.nvim_create_augroup('prat-neotree-session-clean', { clear = true }),
   callback = function()
+    -- Save the current session so all open tabs & cursor positions are preserved
+    pcall(function()
+      require('persistence').save()
+    end)
+    -- Save Flutter log window height so it persists across restarts
+    pcall(function()
+      local flutter_log_state_file = vim.fn.stdpath('state') .. '/flutter_log_height.txt'
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        local name = vim.api.nvim_buf_get_name(buf)
+        if name:find('flutter') or name:find('FlutterLog') then
+          vim.fn.writefile({tostring(vim.api.nvim_win_get_height(win))}, flutter_log_state_file)
+          break
+        end
+      end
+    end)
+    -- Close neo-tree so it never gets serialized into session files
     pcall(function()
       require('neo-tree.command').execute { action = 'close' }
     end)

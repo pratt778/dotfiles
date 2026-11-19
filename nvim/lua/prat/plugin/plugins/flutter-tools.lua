@@ -26,10 +26,6 @@ return {
 
     require('flutter-tools').setup {
       lsp = {
-        color = {
-          enabled = true,
-          foreground = true,
-        },
         capabilities = capabilities,
       },
       debugger = {
@@ -38,9 +34,8 @@ return {
         -- Breakpoints set manually with <leader>b will still pause cleanly in your code!
         exception_breakpoints = {},
         register_configurations = function(paths)
-          pcall(function()
-            require('dap.ext.vscode').load_launchjs()
-          end)
+          -- load_launchjs is deprecated in newer nvim-dap versions; skip it
+          -- Manual breakpoints with <leader>b work fine without it
         end,
       },
       dev_log = {
@@ -871,6 +866,7 @@ return {
         })
         :find()
     end
+
 
     vim.keymap.set('n', '<leader>fl', custom_flutter_picker, { desc = 'flutter tools' })
     vim.keymap.set('n', '<leader>fd', '<cmd>FlutterLogToggle<CR>', { desc = 'flutter logs' })

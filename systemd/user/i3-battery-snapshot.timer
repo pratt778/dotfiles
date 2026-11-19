@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodically check battery for auto-saving i3 session
+
+[Timer]
+OnBootSec=1m
+OnUnitActiveSec=2m
+Unit=i3-battery-snapshot.service
+
+[Install]
+WantedBy=timers.target

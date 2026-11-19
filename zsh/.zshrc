@@ -9,7 +9,7 @@ export PATH="$HOME/.npm-global/bin:$PATH"
 # load a random theme each time Oh My Zsh is loaded, in which case,
 # to know which specific one was loaded, run: echo $RANDOM_THEME
 # See https://github.com/ohmyzsh/ohmyzsh/wiki/Themes
-ZSH_THEME="robbyrussell"
+ZSH_THEME=""
 
 # Set list of themes to pick from when loading at random
 # Setting this variable when ZSH_THEME=random will cause zsh to load
@@ -119,9 +119,18 @@ export DOTFILES=~/prathamsharma/config_files/dotfiles
 # Added by Antigravity CLI installer
 export PATH="/home/pratham/.local/bin:$PATH"
 
+# Lazy-load nvm — only loads when you actually use node/npm/npx
 export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+lazy_load_nvm() {
+  unset -f nvm node npm npx
+  [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+  [ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
+}
+nvm() { lazy_load_nvm; nvm "$@" }
+node() { lazy_load_nvm; node "$@" }
+npm() { lazy_load_nvm; npm "$@" }
+npx() { lazy_load_nvm; npx "$@" }
+
 
 # DartNative (dn)
 export PATH="/home/pratham/flutter/bin:/home/pratham/zero/bin:$PATH"

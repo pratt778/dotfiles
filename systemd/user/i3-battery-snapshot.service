@@ -1,0 +1,9 @@
+[Unit]
+Description=i3 Low Battery Session Auto-Snapshot
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.config/i3/scripts/battery-snapshot.sh
+StandardOutput=journal
+StandardError=journal
