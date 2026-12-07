@@ -359,6 +359,28 @@ def generic_command(win: dict, index: list[dict]) -> list[str] | None:
     return None
 
 
+def file_args_from_cmdline(pid: int | None) -> list[str]:
+    """Extract existing file/dir paths from /proc/<pid>/cmdline.
+
+    Skips the executable itself (argv[0]) and any argument that isn't an
+    existing path. Used so a PDF viewer, image viewer, text editor, etc.
+    reopens the exact file it had open.
+    """
+    if not pid:
+        return []
+    parts = proc_cmdline(pid)
+    files: list[str] = []
+    for arg in parts[1:]:  # skip argv[0] (the executable)
+        if not arg or arg.startswith("-"):
+            continue
+        p = Path(arg)
+        if not p.is_absolute():
+            p = Path.cwd() / p
+        if p.is_file() or p.is_dir():
+            files.append(str(p))
+    return files
+
+
 # --------------------------------------------------------------------------- #
 # kitty: exact tabs / splits / cwd
 # --------------------------------------------------------------------------- #
@@ -787,6 +809,11 @@ def classify_window(win: dict, ctx: dict) -> dict:
                 "note": "opened in %s" % (target or HOME)}
 
     cmd = generic_command(win, ctx["desktop"])
+    if cmd:
+        # Reopen the exact file(s) the window had open (PDF, image, text, ...)
+        extra = file_args_from_cmdline(win.get("pid"))
+        if extra:
+            cmd = cmd + extra
     return {"kind": "generic", "cmd": cmd or [], "group": "generic:%s" % win["xid"],
             "note": "from .desktop entry" if cmd else "no launch recipe found"}
 

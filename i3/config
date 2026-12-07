@@ -72,6 +72,14 @@ tiling_drag modifier titlebar
 # start a terminal
 bindsym Mod4+Return exec ~/.local/kitty.app/bin/kitty
 
+# launch frequently used apps
+bindsym Mod4+c exec --no-startup-id code
+bindsym Mod4+o exec --no-startup-id /app/obsidian
+bindsym Mod4+m exec --no-startup-id /opt/Min/min
+bindsym Mod4+n exec --no-startup-id firefox --new-instance
+bindsym Mod4+g exec --no-startup-id flatpak run org.chromium.Chromium
+bindsym Mod4+t exec --no-startup-id thunar
+
 # kill focused window
 bindsym Mod4+Shift+q kill
 
