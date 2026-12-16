@@ -198,12 +198,16 @@ return { -- Collection of various small independent plugins/modules
         local badge = type(_G.FlutterAppStatus) == 'function' and _G.FlutterAppStatus() or ''
         -- Device and app version from flutter-tools (only while an app is running)
         local deco = vim.g.flutter_tools_decorations or {}
+        local device = deco.device
+        if type(device) == 'table' then
+          device = type(device.name) == 'string' and device.name ~= '' and device.name or device.id
+        end
         local parts = {}
         if badge ~= '' then
           table.insert(parts, badge)
         end
-        if badge ~= '' and deco.device and deco.device ~= '' then
-          table.insert(parts, '📱 ' .. deco.device)
+        if badge ~= '' and type(device) == 'string' and device ~= '' then
+          table.insert(parts, '📱 ' .. device)
         end
         if deco.app_version and deco.app_version ~= '' then
           table.insert(parts, 'v' .. deco.app_version)

@@ -1,4 +1,4 @@
 #!/bin/bash
 killall -q polybar
 while pgrep -u $UID -x polybar >/dev/null; do sleep 1; done
-polybar example 2>&1 | tee /tmp/polybar.log & disown
+setsid -f polybar example >> /tmp/polybar.log 2>&1

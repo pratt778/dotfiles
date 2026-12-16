@@ -37,7 +37,6 @@ return {
       require('telescope.builtin').find_files { cwd = vim.fn.stdpath 'config' }
     end, desc = '[S]earch [N]eovim files' },
   },
-  branch = '0.1.x',
   dependencies = {
     'nvim-lua/plenary.nvim',
     {
@@ -71,6 +70,7 @@ return {
       -- You can put your default mappings / updates / etc. in here
       --  All the info you're looking for is in `:help telescope.setup()`
       defaults = {
+        preview = { treesitter = true },
         mappings = {
           i = {
             ['<C-k>'] = actions.move_selection_previous,

@@ -9,6 +9,7 @@ return {
     'mfussenegger/nvim-dap',
   },
   config = function()
+    require('prat.configs.flutter_compat').setup()
 
     local capabilities = vim.lsp.protocol.make_client_capabilities()
     local ok_cmp, cmp_lsp = pcall(require, 'cmp_nvim_lsp')

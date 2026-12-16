@@ -86,6 +86,22 @@ After updating Neovim itself, update the plugins too. Plugins that reach into Ne
 
 Commit the new `lazy-lock.json` once everything works.
 
+## Checks
+
+Run the config-level regression tests with:
+
+```sh
+nvim --headless -u NONE -i NONE -l tests/run.lua
+```
+
+This checks Lua syntax and the statusline, Telescope, and Flutter compatibility paths without opening the UI.
+
+With the plugins installed, verify the actual `Space Space` picker preview and the `gd`/`gr`/`gi` request encodings with:
+
+```sh
+nvim --headless -u init.lua -i NONE -l tests/telescope_integration.lua
+```
+
 ## Known issues
 
 - Flutter commands (`:FlutterRun` and the `Space f l` menu) exist only after a `.dart` file has been opened.
