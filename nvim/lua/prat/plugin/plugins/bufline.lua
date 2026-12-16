@@ -35,6 +35,9 @@ return {
         },
 
         diagnostics = 'nvim_lsp',
+        -- bufferline's own default still sets this old option to true and then
+        -- warns about it. Off here; update_in_insert is set in options.lua.
+        diagnostics_update_in_insert = false,
         always_show_bufferline = false,
         diagnostics_indicator = function(_, _, diag)
           local icons = {

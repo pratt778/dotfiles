@@ -21,6 +21,9 @@ return {
     'williamboman/mason.nvim',
     'jay-babu/mason-nvim-dap.nvim',
 
+    -- Shows variable values inline next to the code while paused (like VS Code)
+    'theHamsta/nvim-dap-virtual-text',
+
     -- Add your own debuggers here
     -- 'leoluz/nvim-dap-go',
   },
@@ -29,9 +32,18 @@ return {
     {
       '<F5>',
       function()
+        -- Flutter project with no session: run through flutter-tools (dev log,
+        -- launch.json flavor picker, app state). Otherwise normal continue.
+        if _G.PratFlutterDebug then
+          return _G.PratFlutterDebug()
+        end
+        if vim.fn.filereadable(vim.fn.getcwd() .. '/pubspec.yaml') == 1 and not require('dap').session() then
+          require('lazy').load { plugins = { 'flutter-tools.nvim' } }
+          return vim.cmd 'FlutterRun'
+        end
         require('dap').continue()
       end,
-      desc = 'Debug: Start/Continue',
+      desc = 'Debug: Start/Continue (Flutter: pick launch.json entry)',
     },
     {
       '<F1>',
@@ -82,20 +94,34 @@ return {
       end,
       desc = 'Debug: Set Breakpoint (B key)',
     },
+    -- ── VS Code debug keys (the F1/F2/F3 keys above still work too) ──
+    -- Shift+F keys arrive as <F13>-<F24> in some terminals, so both are mapped.
+    { '<F9>', function() require('dap').toggle_breakpoint() end, desc = 'Debug: Toggle Breakpoint (VS Code F9)' },
+    { '<F10>', function() require('dap').step_over() end, desc = 'Debug: Step Over (VS Code F10)' },
+    { '<F11>', function() require('dap').step_into() end, desc = 'Debug: Step Into (VS Code F11)' },
+    { '<S-F11>', function() require('dap').step_out() end, desc = 'Debug: Step Out (VS Code Shift+F11)' },
+    { '<F23>', function() require('dap').step_out() end, desc = 'Debug: Step Out (Shift+F11)' },
+    { '<S-F5>', function() require('dap').terminate() end, desc = 'Debug: Stop (VS Code Shift+F5)' },
+    { '<F17>', function() require('dap').terminate() end, desc = 'Debug: Stop (Shift+F5)' },
+    { '<C-S-F5>', function() require('dap').restart() end, desc = 'Debug: Restart (VS Code Ctrl+Shift+F5)' },
+    { '<leader>dx', function() require('dap').terminate() end, desc = 'Debug: Stop' },
+    { '<leader>dC', function() require('dap').run_to_cursor() end, desc = 'Debug: Run to Cursor' },
+    { '<leader>dB', function() require('dap').clear_breakpoints() end, desc = 'Debug: Clear all Breakpoints' },
+    { '<leader>de', function() require('dapui').eval(nil, { enter = true }) end, desc = 'Debug: Evaluate value under cursor', mode = { 'n', 'v' } },
     -- Toggle to see last session result. Without this, you can't see session output in case of unhandled exception.
     {
       '<F7>',
       function()
         require('dapui').toggle()
       end,
-      desc = 'Debug: Toggle UI (console + scopes)',
+      desc = 'Debug: Toggle panel (variables, watches, stack)',
     },
     {
       '<leader>dc',
       function()
-        require('dapui').float_element('console', { enter = true })
+        vim.cmd 'FlutterLogToggle'
       end,
-      desc = 'Debug: Floating [C]onsole',
+      desc = 'Debug: [C]onsole (Flutter logs)',
     },
     {
       '<leader>dr',
@@ -130,26 +156,19 @@ return {
     -- Dap UI setup
     -- For more information, see |:help nvim-dap-ui|
     dapui.setup {
-      -- Compact layout: scopes + call stack + console at the bottom
-      -- Press <F7> to toggle it whenever you are paused at a breakpoint
+      -- Right-hand panel (variables, watches, call stack, breakpoints).
+      -- App output is in the Debug Console at the bottom (Space f d), so this
+      -- panel never covers it. <F7> toggles the panel.
       layouts = {
         {
           elements = {
-            {
-              id = 'scopes',
-              size = 0.35,
-            },
-            {
-              id = 'stacks',
-              size = 0.35,
-            },
-            {
-              id = 'console',
-              size = 0.30,
-            },
+            { id = 'scopes', size = 0.40 },
+            { id = 'watches', size = 0.20 },
+            { id = 'stacks', size = 0.25 },
+            { id = 'breakpoints', size = 0.15 },
           },
-          size = 12,
-          position = 'bottom',
+          size = 45,
+          position = 'right',
         },
       },
       -- Set icons to characters that are more likely to work in every terminal.
@@ -172,17 +191,29 @@ return {
       },
     }
 
-    -- Change breakpoint icons
-    -- vim.api.nvim_set_hl(0, 'DapBreak', { fg = '#e51400' })
-    -- vim.api.nvim_set_hl(0, 'DapStop', { fg = '#ffcc00' })
-    -- local breakpoint_icons = vim.g.have_nerd_font
-    --     and { Breakpoint = '', BreakpointCondition = '', BreakpointRejected = '', LogPoint = '', Stopped = '' }
-    --   or { Breakpoint = '●', BreakpointCondition = '⊜', BreakpointRejected = '⊘', LogPoint = '◆', Stopped = '⭔' }
-    -- for type, icon in pairs(breakpoint_icons) do
-    --   local tp = 'Dap' .. type
-    --   local hl = (type == 'Stopped') and 'DapStop' or 'DapBreak'
-    --   vim.fn.sign_define(tp, { text = icon, texthl = hl, numhl = hl })
-    -- end
+    -- VS Code-style breakpoint icons: red dot, yellow arrow + highlighted line where it stopped
+    vim.api.nvim_set_hl(0, 'DapBreak', { fg = '#e51400' })
+    vim.api.nvim_set_hl(0, 'DapStop', { fg = '#ffcc00' })
+    vim.api.nvim_set_hl(0, 'DapStoppedLine', { bg = '#3b3a1e' })
+    local breakpoint_icons = { Breakpoint = '●', BreakpointCondition = '◆', BreakpointRejected = '○', LogPoint = '◉', Stopped = '▶' }
+    for type, icon in pairs(breakpoint_icons) do
+      local tp = 'Dap' .. type
+      local hl = (type == 'Stopped') and 'DapStop' or 'DapBreak'
+      vim.fn.sign_define(tp, { text = icon, texthl = hl, numhl = hl, linehl = (type == 'Stopped') and 'DapStoppedLine' or '' })
+    end
+
+    -- Variable values inline while paused
+    require('nvim-dap-virtual-text').setup { commented = true }
+
+    -- When the app PAUSES ON AN ERROR (uncaught exception): nvim-dap jumps to my
+    -- file and line; here the debug panel opens and says what went wrong.
+    dap.listeners.after.event_stopped['prat_exception'] = function(_, body)
+      if body and body.reason == 'exception' then
+        dapui.open()
+        local text = body.text or body.description or 'Uncaught exception'
+        vim.notify('Paused on error: ' .. text .. '\nF5 continue · F10 step · F7 hide panel', vim.log.levels.ERROR, { title = 'Debugger' })
+      end
+    end
 
     -- Do NOT auto-open the DAP UI on every run — that was eating half the
     -- screen with empty DAP windows. Press <F7> to toggle it on demand.

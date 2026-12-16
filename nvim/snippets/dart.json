@@ -1,0 +1,175 @@
+{
+  "Cubit class": {
+    "prefix": "cubit",
+    "description": "Cubit with its state type",
+    "body": [
+      "class ${1:Subject}Cubit extends Cubit<${1:Subject}State> {",
+      "  ${1:Subject}Cubit() : super(${2:const ${1:Subject}State()});",
+      "",
+      "  $0",
+      "}"
+    ]
+  },
+  "Bloc class": {
+    "prefix": "bloc",
+    "description": "Bloc with event and state types and one handler",
+    "body": [
+      "class ${1:Subject}Bloc extends Bloc<${1:Subject}Event, ${1:Subject}State> {",
+      "  ${1:Subject}Bloc() : super(${2:const ${1:Subject}State()}) {",
+      "    on<${3:${1:Subject}Started}>(_on${3:${1:Subject}Started});",
+      "  }",
+      "",
+      "  Future<void> _on${3:${1:Subject}Started}(",
+      "    ${3:${1:Subject}Started} event,",
+      "    Emitter<${1:Subject}State> emit,",
+      "  ) async {",
+      "    $0",
+      "  }",
+      "}"
+    ]
+  },
+  "Sealed events": {
+    "prefix": "blocevent",
+    "description": "Sealed event class + first event",
+    "body": [
+      "sealed class ${1:Subject}Event {",
+      "  const ${1:Subject}Event();",
+      "}",
+      "",
+      "final class ${2:${1:Subject}Started} extends ${1:Subject}Event {",
+      "  const ${2:${1:Subject}Started}();",
+      "}$0"
+    ]
+  },
+  "Sealed states": {
+    "prefix": "blocstate",
+    "description": "Sealed state class: initial, loading, success, failure",
+    "body": [
+      "sealed class ${1:Subject}State {",
+      "  const ${1:Subject}State();",
+      "}",
+      "",
+      "final class ${1:Subject}Initial extends ${1:Subject}State {",
+      "  const ${1:Subject}Initial();",
+      "}",
+      "",
+      "final class ${1:Subject}Loading extends ${1:Subject}State {",
+      "  const ${1:Subject}Loading();",
+      "}",
+      "",
+      "final class ${1:Subject}Success extends ${1:Subject}State {",
+      "  const ${1:Subject}Success(this.${2:data});",
+      "  final ${3:Object} ${2:data};",
+      "}",
+      "",
+      "final class ${1:Subject}Failure extends ${1:Subject}State {",
+      "  const ${1:Subject}Failure(this.message);",
+      "  final String message;",
+      "}$0"
+    ]
+  },
+  "BlocProvider": {
+    "prefix": "blocprovider",
+    "body": [
+      "BlocProvider(",
+      "  create: (context) => ${1:Subject}${2|Bloc,Cubit|}(),",
+      "  child: ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "BlocBuilder": {
+    "prefix": "blocbuilder",
+    "body": [
+      "BlocBuilder<${1:Subject}${2|Bloc,Cubit|}, ${1:Subject}State>(",
+      "  builder: (context, state) {",
+      "    return ${0:const Placeholder()};",
+      "  },",
+      ")"
+    ]
+  },
+  "BlocListener": {
+    "prefix": "bloclistener",
+    "body": [
+      "BlocListener<${1:Subject}${2|Bloc,Cubit|}, ${1:Subject}State>(",
+      "  listener: (context, state) {",
+      "    $3",
+      "  },",
+      "  child: ${0:const Placeholder()},",
+      ")"
+    ]
+  },
+  "BlocConsumer": {
+    "prefix": "blocconsumer",
+    "body": [
+      "BlocConsumer<${1:Subject}${2|Bloc,Cubit|}, ${1:Subject}State>(",
+      "  listener: (context, state) {",
+      "    $3",
+      "  },",
+      "  builder: (context, state) {",
+      "    return ${0:const Placeholder()};",
+      "  },",
+      ")"
+    ]
+  },
+  "context.read": {
+    "prefix": "read",
+    "body": ["context.read<${1:Subject}${2|Bloc,Cubit|}>()$0"]
+  },
+  "context.watch": {
+    "prefix": "watch",
+    "body": ["context.watch<${1:Subject}${2|Bloc,Cubit|}>()$0"]
+  },
+  "bloc_test": {
+    "prefix": "bloctest",
+    "description": "A blocTest case",
+    "body": [
+      "blocTest<${1:Subject}${2|Bloc,Cubit|}, ${1:Subject}State>(",
+      "  '${3:emits [] when nothing happens}',",
+      "  build: () => ${1:Subject}${2}(),",
+      "  act: (bloc) => $4,",
+      "  expect: () => <${1:Subject}State>[$0],",
+      ");"
+    ]
+  },
+  "Riverpod Notifier": {
+    "prefix": "notifier",
+    "description": "Riverpod Notifier + its provider",
+    "body": [
+      "final ${1:counter}Provider = NotifierProvider<${2:Counter}Notifier, ${3:int}>(${2:Counter}Notifier.new);",
+      "",
+      "class ${2:Counter}Notifier extends Notifier<${3:int}> {",
+      "  @override",
+      "  ${3:int} build() => ${4:0};",
+      "",
+      "  $0",
+      "}"
+    ]
+  },
+  "Riverpod AsyncNotifier": {
+    "prefix": "asyncnotifier",
+    "description": "Riverpod AsyncNotifier + its provider",
+    "body": [
+      "final ${1:items}Provider = AsyncNotifierProvider<${2:Items}Notifier, ${3:List<String>}>(${2:Items}Notifier.new);",
+      "",
+      "class ${2:Items}Notifier extends AsyncNotifier<${3:List<String>}> {",
+      "  @override",
+      "  Future<${3:List<String>}> build() async {",
+      "    $0",
+      "  }",
+      "}"
+    ]
+  },
+  "Riverpod ConsumerWidget": {
+    "prefix": "consumer",
+    "body": [
+      "class ${1:MyWidget} extends ConsumerWidget {",
+      "  const ${1:MyWidget}({super.key});",
+      "",
+      "  @override",
+      "  Widget build(BuildContext context, WidgetRef ref) {",
+      "    return ${0:const Placeholder()};",
+      "  }",
+      "}"
+    ]
+  }
+}

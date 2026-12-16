@@ -103,8 +103,19 @@ return {
         hide_gitignored = true,
       },
       window = {
-        width = 30,
+        width = 35,
+        -- Resize the sidebar: drag its edge with the mouse, or inside the
+        -- sidebar press + (wider), - (narrower), = (back to 35)
         mappings = {
+          ['+'] = function()
+            vim.cmd 'vertical resize +5'
+          end,
+          ['-'] = function()
+            vim.cmd 'vertical resize -5'
+          end,
+          ['='] = function()
+            vim.cmd 'vertical resize 35'
+          end,
           ['\\'] = 'close_window',
           ['q'] = 'close_window',
           ['<esc>'] = 'close_window',

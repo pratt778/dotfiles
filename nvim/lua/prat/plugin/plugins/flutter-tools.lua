@@ -1,5 +1,7 @@
 return {
-  'akinsho/flutter-tools.nvim',
+  -- The plugin moved from akinsho/ to the nvim-flutter org (same plugin, current home)
+  'nvim-flutter/flutter-tools.nvim',
+  name = 'flutter-tools.nvim',
   lazy = false,
   dependencies = {
     'nvim-lua/plenary.nvim',
@@ -7,16 +9,6 @@ return {
     'mfussenegger/nvim-dap',
   },
   config = function()
-    -- Guard for Neovim 0.12+ strict validation in nvim_echo where plugins
-    -- pass an unsupported `source` key in opts.
-    local orig_echo = vim.api.nvim_echo
-    vim.api.nvim_echo = function(chunks, history, opts)
-      if opts and opts.source ~= nil then
-        opts = vim.deepcopy(opts)
-        opts.source = nil
-      end
-      return orig_echo(chunks, history, opts)
-    end
 
     local capabilities = vim.lsp.protocol.make_client_capabilities()
     local ok_cmp, cmp_lsp = pcall(require, 'cmp_nvim_lsp')
@@ -24,26 +16,148 @@ return {
       capabilities = vim.tbl_deep_extend('force', capabilities, cmp_lsp.default_capabilities())
     end
 
+    -- Noisy Android system lines hidden from the Flutter log, so my own
+    -- prints and errors stand out (idea from ArinFaraj/nvim-config)
+    local noisy_log_lines = {
+      'D/TrafficStats',
+      'D/ViewRootImplExtImpl',
+      'D/VRI',
+      'W/VRI',
+      'EGL_emulation',
+      'W/WindowOnBackDispatcher',
+      'I/TransportRuntime',
+      'W/ViewRootImpl',
+      'D/InputMethodManager',
+      'V/AutofillManager',
+      'I/SurfaceControl',
+      'Attempt to remove non-JNI',
+      'D/ProfileInstaller',
+      'I/ImeTracker',
+      'D/InsetsController',
+    }
+
     require('flutter-tools').setup {
+      ui = { border = 'rounded' },
+      decorations = {
+        -- Device + app version, shown in the statusline (see mini.lua)
+        statusline = { device = true, app_version = true },
+      },
+      -- Lines that show the widget tree next to the code (like VS Code's guides)
+      widget_guides = { enabled = true },
+      -- "// Column" labels after closing brackets of long widgets
+      closing_tags = { enabled = true, prefix = '// ', highlight = 'Comment' },
       lsp = {
         capabilities = capabilities,
+        settings = {
+          showTodos = true,
+          completeFunctionCalls = true,
+          renameFilesWithClasses = 'prompt', -- rename the file when I rename its class
+          updateImportsOnRename = true, -- fix imports when a file is moved/renamed
+          enableSnippets = true,
+        },
       },
       debugger = {
         enabled = true,
-        -- Prevent debugger from halting on Flutter internal framework.dart exceptions
-        -- Breakpoints set manually with <leader>b will still pause cleanly in your code!
-        exception_breakpoints = {},
+        -- VS Code behaviour: pause on UNCAUGHT exceptions (a runtime error in
+        -- my code), not on every exception Flutter catches internally.
+        exception_breakpoints = { 'Unhandled' },
+        -- Only step through / stop in MY code, never in the Flutter SDK or
+        -- pub packages. So when it pauses, it shows my file and line.
+        -- Run list = every Dart "launch" entry in .vscode/launch.json (your
+        -- flavors: dev / staging / prod …) + the default "lib/main.dart".
+        -- Re-read on every run, so edits to launch.json apply right away.
+        -- With more than one entry, a picker asks which one to run.
         register_configurations = function(paths)
-          -- load_launchjs is deprecated in newer nvim-dap versions; skip it
-          -- Manual breakpoints with <leader>b work fine without it
+          local configs = {}
+          local root = vim.fn.getcwd()
+          local launch_json = root .. '/.vscode/launch.json'
+          if vim.fn.filereadable(launch_json) == 1 then
+            local ok, list = pcall(require('dap.ext.vscode').getconfigs, launch_json)
+            if not ok then
+              vim.notify('Could not read .vscode/launch.json:\n' .. tostring(list), vim.log.levels.ERROR, { title = 'Flutter' })
+              list = {}
+            end
+            local function from_root(p)
+              if type(p) ~= 'string' or p == '' or p:sub(1, 1) == '/' or p:find('${', 1, true) then
+                return p
+              end
+              return '${workspaceFolder}/' .. p
+            end
+            for _, c in ipairs(list) do
+              if c.type == 'dart' and c.request == 'launch' then
+                c = vim.deepcopy(c)
+                c.program = from_root(c.program)
+                c.cwd = from_root(c.cwd) or '${workspaceFolder}'
+                c.args = c.args or {}
+                -- VS Code-only fields turned into real `flutter run` flags
+                c.toolArgs = c.toolArgs or {}
+                if c.flutterMode == 'profile' or c.flutterMode == 'release' then
+                  table.insert(c.toolArgs, '--' .. c.flutterMode)
+                end
+                if c.deviceId and c.deviceId ~= '' then
+                  vim.list_extend(c.toolArgs, { '-d', c.deviceId })
+                end
+                c.flutterMode, c.deviceId = nil, nil
+                c.preLaunchTask, c.postDebugTask = nil, nil -- VS Code tasks don't exist here
+                if c.debugSdkLibraries == nil then
+                  c.debugSdkLibraries = false
+                end
+                if c.debugExternalPackageLibraries == nil then
+                  c.debugExternalPackageLibraries = false
+                end
+                c.dartSdkPath, c.flutterSdkPath = paths.dart_sdk, paths.flutter_sdk
+                c._from_launch_json = true
+                table.insert(configs, c)
+              end
+            end
+          end
+          -- Default entry only when launch.json has none (flavor projects
+          -- have no lib/main.dart, so it would fail there)
+          local has_launch = #configs > 0
+          vim.list_extend(configs, {
+            not has_launch and {
+              type = 'dart',
+              request = 'launch',
+              name = 'Flutter: launch (my code only)',
+              dartSdkPath = paths.dart_sdk,
+              flutterSdkPath = paths.flutter_sdk,
+              program = '${workspaceFolder}/lib/main.dart',
+              cwd = '${workspaceFolder}',
+              debugSdkLibraries = false,
+              debugExternalPackageLibraries = false,
+            },
+            {
+              type = 'dart',
+              request = 'attach',
+              name = 'Flutter: attach to running app',
+              dartSdkPath = paths.dart_sdk,
+              flutterSdkPath = paths.flutter_sdk,
+              cwd = '${workspaceFolder}',
+              debugSdkLibraries = false,
+              debugExternalPackageLibraries = false,
+            },
+          })
+          configs = vim.tbl_filter(function(c)
+            return c ~= false
+          end, configs)
+          require('dap').configurations.dart = configs
         end,
       },
       dev_log = {
         enabled = true,
-        filter = nil, -- optional callback to filter the log
+        filter = function(line)
+          for _, noisy in ipairs(noisy_log_lines) do
+            if line:find(noisy, 1, true) then
+              return false
+            end
+          end
+          return true
+        end,
         notify_errors = false, -- if there is an error whilst running then notify the user
-        open_cmd = 'botright split', -- command to use to open the log buffer
-        focus_on_open = true, -- focus on the newly opened log window
+        open_cmd = 'botright split', -- full-width at the bottom (height is restored)
+        -- Don't steal the cursor from your code when the console first opens
+        -- (like VS Code). Jump into it with Space f d or the mouse.
+        focus_on_open = false,
       },
     }
     -- Helper for terminal commands
@@ -53,68 +167,244 @@ return {
       end
     end
 
-    -- ── Flutter run-status indicator ──────────────────────────────────────
-    -- Tracks building / running / stopped by watching the flutter dev log
-    -- and the commands you trigger. Badge shows in the statusline;
-    -- <leader>fs prints a detailed status any time.
-    local flutter_state = { status = 'stopped', since = os.time(), last_event = '—', log_buf = nil, scanned = 0 }
+    -- ── Flutter app state (exact) ─────────────────────────────────────────
+    -- Every run goes through Flutter's debug adapter (debugger.enabled), and
+    -- the state comes ONLY from the events it sends, never from guessing log
+    -- text or from which menu item was clicked:
+    --   building    launch started (Gradle / Xcode / compiling)  progressStart 'launch'
+    --   running     Flutter reports the app is up               flutter.appStarted
+    --   paused      stopped at breakpoint / error / step / pause stopped → continued
+    --   reloading   hot reload in progress                       progressStart 'hotReload'
+    --   restarting  hot restart in progress                      progressStart 'hotRestart'
+    --   failed      session ended before the app ever started   terminated (not started)
+    --   stopped     no app                                       terminated / session gone
+    -- <leader>fs shows the full details (step, device, mode, time).
+    local flutter_state = { status = 'stopped', since = os.time(), last_event = '—' }
     _G._flutter_state = flutter_state -- exposed for debugging / <leader>fs
 
+    local LABEL = {
+      building = '⏳ building…',
+      running = '🟢 running',
+      paused = '⏸ paused',
+      reloading = '⚡ reloading…',
+      restarting = '🔄 restarting…',
+      failed = '❌ failed',
+      stopped = '',
+    }
+
+    local function notify(msg, level)
+      vim.notify(msg, level or vim.log.levels.INFO, { title = 'Flutter' })
+    end
+
     local function set_flutter_state(status, event)
+      if event then
+        flutter_state.last_event = event
+      end
       if flutter_state.status == status then
         return
       end
       flutter_state.status = status
       flutter_state.since = os.time()
-      if event then
-        flutter_state.last_event = event
-      end
-      local msg = {
-        building = '⏳ Flutter: building…',
-        running = '🟢 Flutter: app running',
-        stopped = '🛑 Flutter: app stopped',
-      }
-      if msg[status] then
-        vim.notify(msg[status], vim.log.levels.INFO, { title = 'Flutter (' .. (event or flutter_state.last_event) .. ')' })
-      end
       vim.cmd 'redrawstatus'
     end
 
     _G.FlutterAppStatus = function()
-      if flutter_state.status == 'building' then
-        return '⏳ building…'
-      elseif flutter_state.status == 'running' then
-        return '🟢 running'
+      local s = flutter_state.status
+      local label = LABEL[s] or ''
+      if s == 'paused' and flutter_state.pause_reason then
+        label = label .. ' (' .. flutter_state.pause_reason .. ')'
       end
-      return ''
+      -- Show which launch.json entry (flavor) is running
+      if label ~= '' and flutter_state.config_name and s ~= 'failed' then
+        label = label .. ' · ' .. flutter_state.config_name:sub(1, 24)
+      end
+      return label
     end
 
-    local function flutter_cmd_with_status(cmd, status, event)
+    -- Menu items just run the command; the state follows the real events.
+    local function flutter_cmd_with_status(cmd)
       return function()
-        set_flutter_state(status, event)
         vim.cmd(cmd)
       end
     end
 
-    local MARKERS = {
-      building = { 'Launching lib/main.dart', 'Running Gradle task', 'Performing hot reload', 'Performing hot restart' },
-      running = { 'A Dart VM Service on', 'Reloaded ', 'Restarted application' },
-      stopped = { 'Application finished', 'Application terminated', 'Lost connection to device', 'Quit (terminate the application' },
-    }
+    -- F5 / Alt+p: continue if a session is paused, otherwise start the app
+    -- through flutter-tools (dev log + launch.json picker + this state).
+    _G.PratFlutterDebug = function()
+      local dap = require 'dap'
+      if dap.session() then
+        return dap.continue()
+      end
+      if vim.fn.filereadable(vim.fn.getcwd() .. '/pubspec.yaml') == 1 then
+        return vim.cmd 'FlutterRun'
+      end
+      dap.continue()
+    end
 
-    local function scan_fresh_log_lines(lines)
-      local found
-      for _, line in ipairs(lines) do
-        for status, markers in pairs(MARKERS) do
-          for _, marker in ipairs(markers) do
-            if line:find(marker, 1, true) then
-              found = { status, line:sub(1, 70) }
-            end
+    local ok_dap, dap = pcall(require, 'dap')
+    if ok_dap then
+      local K = 'prat_flutter_state'
+      local L = dap.listeners
+      local function is_dart(session)
+        return session and session.config and session.config.type == 'dart'
+      end
+      local function back_from_pause()
+        flutter_state.pause_reason = nil
+        set_flutter_state(flutter_state.started and 'running' or 'building', 'resumed')
+      end
+      local function ended(event)
+        if flutter_state.status == 'stopped' or flutter_state.status == 'failed' then
+          return
+        end
+        if flutter_state.started then
+          set_flutter_state('stopped', event)
+          notify '🛑 App stopped'
+        else
+          set_flutter_state('failed', event)
+          local code = flutter_state.exit_code and (' (exit code ' .. flutter_state.exit_code .. ')') or ''
+          notify('❌ The app never started' .. code .. '.\nBuild or launch error: read the Flutter log.', vim.log.levels.ERROR)
+        end
+      end
+
+      -- A run is about to start (FlutterRun, F5, launch.json entry)
+      L.on_config[K] = function(config)
+        if config.type == 'dart' and config.request == 'launch' then
+          flutter_state.started = false
+          flutter_state.exit_code = nil
+          flutter_state.pause_reason = nil
+          flutter_state.detail = 'starting flutter…'
+          flutter_state.device, flutter_state.mode = nil, nil
+          flutter_state.config_name = config._from_launch_json and config.name or nil
+          flutter_state.t0 = vim.uv.hrtime()
+          set_flutter_state('building', 'run: ' .. (config.name or 'flutter'))
+          notify('⏳ Building ' .. (config.name or 'app') .. '…')
+        elseif config.type == 'dart' and config.request == 'attach' then
+          flutter_state.started = false
+          flutter_state.config_name = nil
+          flutter_state.t0 = vim.uv.hrtime()
+          set_flutter_state('building', 'attach')
+        end
+        return config
+      end
+
+      -- Progress: the exact build step, hot reload and hot restart
+      L.after['event_progressStart'][K] = function(session, body)
+        if not is_dart(session) or not body then
+          return
+        end
+        local id = tostring(body.progressId or '')
+        if id:find('hotRestart', 1, true) then
+          flutter_state.op = { name = 'Hot restart', t0 = vim.uv.hrtime() }
+          set_flutter_state('restarting', 'hot restart')
+        elseif id:find('hotReload', 1, true) then
+          flutter_state.op = { name = 'Hot reload', t0 = vim.uv.hrtime() }
+          set_flutter_state('reloading', 'hot reload')
+        elseif body.message then
+          flutter_state.detail = body.message
+        end
+      end
+      L.after['event_progressUpdate'][K] = function(session, body)
+        if is_dart(session) and body and body.message and flutter_state.status == 'building' then
+          flutter_state.detail = body.message -- e.g. "Running Gradle task 'assembleDebug'..."
+        end
+      end
+      L.after['event_progressEnd'][K] = function(session, body)
+        if not is_dart(session) or not flutter_state.op then
+          return
+        end
+        local op = flutter_state.op
+        flutter_state.op = nil
+        local ms = math.floor((vim.uv.hrtime() - op.t0) / 1e6)
+        -- A reload that hit a breakpoint stays paused
+        if flutter_state.status ~= 'paused' then
+          set_flutter_state('running', op.name:lower() .. ' done')
+        else
+          flutter_state.last_event = op.name:lower() .. ' done (still paused)'
+        end
+        local failed = body and body.message and body.message:lower():find('fail')
+        if failed then
+          notify('⚠ ' .. op.name .. ' failed: ' .. body.message, vim.log.levels.WARN)
+        else
+          notify(('%s done in %.1f s'):format(op.name == 'Hot reload' and '⚡ Hot reload' or '🔄 Hot restart', ms / 1000))
+        end
+      end
+      -- A reload/restart request that errors (e.g. compile error)
+      for _, req in ipairs { 'hotReload', 'hotRestart' } do
+        L.after[req][K] = function(session, err)
+          if is_dart(session) and err then
+            flutter_state.op = nil
+            set_flutter_state(flutter_state.started and 'running' or 'building', req .. ' error')
+            notify('⚠ ' .. req .. ' failed: ' .. tostring(err.message or err), vim.log.levels.WARN)
           end
         end
       end
-      return found
+
+      -- Device + mode Flutter picked
+      L.after['event_flutter.appStart'][K] = function(session, body)
+        if is_dart(session) and body then
+          flutter_state.device = body.deviceId
+          flutter_state.mode = body.mode
+          flutter_state.detail = 'installing and starting on ' .. tostring(body.deviceId)
+        end
+      end
+      -- The app is really up
+      L.after['event_flutter.appStarted'][K] = function(session)
+        if not is_dart(session) then
+          return
+        end
+        flutter_state.started = true
+        flutter_state.detail = nil
+        if flutter_state.status ~= 'paused' then
+          set_flutter_state('running', 'app started')
+        end
+        local secs = flutter_state.t0 and (vim.uv.hrtime() - flutter_state.t0) / 1e9 or 0
+        notify(('🟢 App running (started in %.0f s)'):format(secs))
+      end
+
+      -- Paused / resumed
+      L.after['event_stopped'][K] = function(session, body)
+        if not is_dart(session) or not body or body.reason == 'entry' then
+          return
+        end
+        flutter_state.pause_reason = body.reason -- breakpoint | exception | step | pause
+        set_flutter_state('paused', 'paused: ' .. tostring(body.reason))
+      end
+      L.after['event_continued'][K] = function(session)
+        if is_dart(session) and flutter_state.status == 'paused' then
+          back_from_pause()
+        end
+      end
+      for _, req in ipairs { 'continue', 'next', 'stepIn', 'stepOut' } do
+        L.after[req][K] = function(session, err)
+          if is_dart(session) and not err and flutter_state.status == 'paused' then
+            back_from_pause()
+          end
+        end
+      end
+
+      -- Ended: stopped normally, or failed before the app ever started
+      L.after['event_exited'][K] = function(session, body)
+        if is_dart(session) and body then
+          flutter_state.exit_code = body.exitCode
+        end
+      end
+      L.after['event_terminated'][K] = function(session)
+        if is_dart(session) then
+          ended 'session ended'
+        end
+      end
+      -- Safety net: the debug adapter died without a "terminated" event
+      L.on_session[K] = function(old, new)
+        if is_dart(old) and new == nil then
+          vim.schedule(function()
+            if not dap.session() then
+              ended 'debug adapter closed'
+            end
+          end)
+        end
+      end
     end
+    -- ── end app state ─────────────────────────────────────────────────────
 
     local uv = vim.uv or vim.loop
 
@@ -235,60 +525,149 @@ return {
       end)
     end
 
-    vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWinEnter' }, {
-      pattern = '*__FLUTTER_DEV_LOG__*',
-      callback = function(ev)
-        setup_flutter_log_buffer(ev.buf)
-      end,
-    })
+    -- ── Debug Console (the Flutter log window) ────────────────────────────
+    -- All app output (print, debugPrint, logs, errors) lands here. Inside it:
+    --   /  ?  n  N   search (normal Vim search)     s   live fuzzy search
+    --   f            filter: list only matching lines (Enter jumps there)
+    --   ]e  [e       next / previous error           G   jump to newest
+    --   Enter / gd   open the file:line under cursor c   clear
+    --   +  -  =      taller / shorter / reset        m   maximise / restore
+    --   q            close (Space f d opens it again)
+    -- Height is remembered between sessions. Drag the edge with the mouse too.
+    local LOG_HEIGHT_FILE = vim.fn.stdpath 'state' .. '/flutter_log_height.txt'
+    local DEFAULT_LOG_HEIGHT = 15
+    local function saved_log_height()
+      local ok, lines = pcall(vim.fn.readfile, LOG_HEIGHT_FILE)
+      local h = ok and tonumber(lines[1]) or nil
+      return (h and h >= 5) and h or DEFAULT_LOG_HEIGHT
+    end
+    -- `:resize` works on 0.12 and 0.13 (nvim_win_set_height is deprecated in 0.13)
+    local function set_win_height(win, h)
+      vim.api.nvim_win_call(win, function()
+        vim.cmd('resize ' .. h)
+      end)
+    end
+    local function is_log_buf(buf)
+      return vim.api.nvim_buf_get_name(buf):find('__FLUTTER_DEV_LOG__', 1, true) ~= nil
+    end
 
-    local status_timer = uv.new_timer()
-    status_timer:start(1500, 1500, vim.schedule_wrap(function()
-      local log_buf
-      local ok_log, ft_log = pcall(require, 'flutter-tools.log')
-      if ok_log and ft_log.buf and vim.api.nvim_buf_is_valid(ft_log.buf) then
-        log_buf = ft_log.buf
-      else
-        for _, b in ipairs(vim.api.nvim_list_bufs()) do
-          local name = vim.api.nvim_buf_get_name(b)
-          if name:find('__FLUTTER_DEV_LOG__', 1, true) or (name:lower():find('flutter') and name:lower():find('log')) then
-            log_buf = b
-            break
+    _G.PratLogWinbar = function()
+      local state = _G.FlutterAppStatus and _G.FlutterAppStatus() or ''
+      if state == '' then
+        state = '🛑 stopped'
+      end
+      return '%#Title# DEBUG CONSOLE %* ' .. state .. '%=%#Comment#/ search · s fuzzy · f filter · ]e error · c clear · +/- size · m max · q close %*'
+    end
+
+    -- Whole-line match, so ]e moves to the next error LINE (the start of each
+    -- error block), never to a second match inside the same line.
+    local ERROR_PATTERN = [[\v^(.*(EXCEPTION CAUGHT|Exception:|Error:)|\s*E/)]]
+
+    local function filter_log(buf)
+      vim.ui.input({ prompt = 'Show only lines containing: ' }, function(text)
+        if not text or text == '' then
+          return
+        end
+        local items, needle = {}, text:lower()
+        for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+          if line:lower():find(needle, 1, true) then
+            table.insert(items, { bufnr = buf, lnum = i, text = line })
           end
         end
-      end
-      if not log_buf or not vim.api.nvim_buf_is_loaded(log_buf) then
-        return
-      end
-      setup_flutter_log_buffer(log_buf)
-      local total = vim.api.nvim_buf_line_count(log_buf)
-      if flutter_state.log_buf ~= log_buf then
-        -- First time seeing this log: only look at the tail, not old history
-        flutter_state.log_buf = log_buf
-        flutter_state.scanned = math.max(0, total - 40)
-      end
-      if total <= flutter_state.scanned then
-        return
-      end
-      local fresh = vim.api.nvim_buf_get_lines(log_buf, flutter_state.scanned, total, false)
-      flutter_state.scanned = total
-      local found = scan_fresh_log_lines(fresh)
-      if found then
-        set_flutter_state(found[1], found[2])
-      end
-    end))
+        if #items == 0 then
+          return vim.notify('No log lines contain "' .. text .. '"', vim.log.levels.WARN)
+        end
+        vim.fn.setloclist(0, {}, ' ', { title = 'Log lines with "' .. text .. '"', items = items })
+        vim.cmd 'lopen'
+      end)
+    end
 
-    -- Debug runs (F5 / launch.json) through DAP also update the status
-    local ok_dap, dap = pcall(require, 'dap')
-    if ok_dap then
-      dap.listeners.after.event_initialized['flutter_status'] = function()
-        set_flutter_state('building', 'debug session started')
+    local function setup_debug_console(buf)
+      setup_flutter_log_buffer(buf) -- Enter/gd jump, q close, error colours
+      if vim.b[buf]._prat_console then
+        return
       end
-      dap.listeners.before.event_terminated['flutter_status'] = function()
-        set_flutter_state('stopped', 'debug session ended')
+      vim.b[buf]._prat_console = true
+      local function map(lhs, fn, desc)
+        vim.keymap.set('n', lhs, fn, { buffer = buf, silent = true, nowait = true, desc = 'Console: ' .. desc })
+      end
+      local function resize(cmd)
+        return function()
+          vim.cmd(cmd)
+          pcall(vim.fn.writefile, { tostring(vim.api.nvim_win_get_height(0)) }, LOG_HEIGHT_FILE)
+        end
+      end
+      map('+', resize 'resize +5', 'taller')
+      map('-', resize 'resize -5', 'shorter')
+      map('=', resize('resize ' .. DEFAULT_LOG_HEIGHT), 'reset height')
+      map('m', function()
+        local w = vim.api.nvim_get_current_win()
+        if vim.w[w].prat_max_from then
+          set_win_height(w, vim.w[w].prat_max_from)
+          vim.w[w].prat_max_from = nil
+        else
+          vim.w[w].prat_max_from = vim.api.nvim_win_get_height(w)
+          set_win_height(w, math.floor(vim.o.lines * 0.8))
+        end
+      end, 'maximise / restore')
+      map('s', function()
+        require('telescope.builtin').current_buffer_fuzzy_find { previewer = false, prompt_title = 'Search the console' }
+      end, 'live fuzzy search')
+      map('f', function()
+        filter_log(buf)
+      end, 'filter lines')
+      map(']e', function()
+        if vim.fn.search(ERROR_PATTERN, 'W') == 0 then
+          vim.notify('No more errors below', vim.log.levels.INFO)
+        end
+      end, 'next error')
+      map('[e', function()
+        if vim.fn.search(ERROR_PATTERN, 'bW') == 0 then
+          vim.notify('No more errors above', vim.log.levels.INFO)
+        end
+      end, 'previous error')
+      map('c', '<cmd>FlutterLogClear<CR>', 'clear')
+    end
+
+    local function style_console_window(buf)
+      local win = vim.fn.bufwinid(buf)
+      if win == -1 or vim.api.nvim_win_get_config(win).relative ~= '' then
+        return
+      end
+      local wo = vim.wo[win]
+      wo.number, wo.relativenumber, wo.signcolumn = false, false, 'no'
+      wo.wrap, wo.linebreak, wo.cursorline = true, true, true
+      wo.winfixheight = true
+      wo.winbar = '%{%v:lua.PratLogWinbar()%}'
+      if not vim.w[win].prat_sized then
+        vim.w[win].prat_sized = true
+        set_win_height(win, saved_log_height())
       end
     end
-    -- ── end status indicator ──────────────────────────────────────────────
+
+    vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWinEnter' }, {
+      group = vim.api.nvim_create_augroup('prat-debug-console', { clear = true }),
+      pattern = '*__FLUTTER_DEV_LOG__*',
+      callback = function(ev)
+        setup_debug_console(ev.buf)
+        vim.schedule(function()
+          style_console_window(ev.buf)
+        end)
+      end,
+    })
+    -- Remember the height when you drag the edge with the mouse
+    vim.api.nvim_create_autocmd('WinResized', {
+      group = 'prat-debug-console',
+      callback = function()
+        for _, win in ipairs(vim.v.event.windows or {}) do
+          if vim.api.nvim_win_is_valid(win) and is_log_buf(vim.api.nvim_win_get_buf(win)) and not vim.w[win].prat_max_from then
+            pcall(vim.fn.writefile, { tostring(vim.api.nvim_win_get_height(win)) }, LOG_HEIGHT_FILE)
+          end
+        end
+      end,
+    })
+    -- ── end Debug Console ─────────────────────────────────────────────────
+
 
     -- ── Flutter BLoC Widget Wrapping ──────────────────────────────────────
     local function find_matching_paren(lines, start_line, start_col)
@@ -827,6 +1206,11 @@ return {
         { '🏗  Build Runner', run_flutter_cmd('dart run build_runner build --delete-conflicting-outputs', 'Build Runner') },
         { '🛠  Dart Fix Apply', run_flutter_cmd('dart fix --apply', 'Dart Fix') },
         { '🔍 Analyze Code', run_flutter_cmd('flutter analyze', 'Flutter Analyze') },
+        { '🧪 Run All Tests', run_flutter_cmd('flutter test', 'Flutter Test') },
+        { '🧪 Test Summary Panel', function() require('neotest').summary.toggle() end },
+        { '📊 Test Coverage', run_flutter_cmd('flutter test --coverage', 'Flutter Test Coverage') },
+        { '🌍 Generate l10n', run_flutter_cmd('flutter gen-l10n', 'Flutter gen-l10n') },
+        { '👀 Build Runner (watch)', run_flutter_cmd('dart run build_runner watch --delete-conflicting-outputs', 'Build Runner Watch') },
         { '📱 Select Device', 'FlutterDevices' },
         { '🎮 Emulators', 'FlutterEmulators' },
         { '📋 Toggle Logs', 'FlutterLogToggle' },
@@ -869,7 +1253,7 @@ return {
 
 
     vim.keymap.set('n', '<leader>fl', custom_flutter_picker, { desc = 'flutter tools' })
-    vim.keymap.set('n', '<leader>fd', '<cmd>FlutterLogToggle<CR>', { desc = 'flutter logs' })
+    vim.keymap.set('n', '<leader>fd', '<cmd>FlutterLogToggle<CR>', { desc = 'Flutter: Debug Console (logs) open/close' })
     vim.keymap.set('n', '<leader>fo', '<cmd>FlutterOutlineToggle<CR>', { desc = 'Flutter: Widget tree outline' })
     vim.keymap.set('n', '<leader>fw', '<cmd>FlutterDevTools<CR>', { desc = 'Flutter: DevTools & Inspector' })
     vim.keymap.set('n', '<leader>fv', '<cmd>FlutterVisualDebug<CR>', { desc = 'Flutter: Visual debug guidelines' })
@@ -904,34 +1288,45 @@ return {
       end
     end
     vim.keymap.set({ 'n', 'i' }, '<A-o>', function()
-      set_flutter_state('building', 'hot reload (Alt+o)')
       save_and_hot_reload()
     end, { desc = 'Flutter: Save + Hot Reload' })
 
     -- Hot Restart: <Alt+e> (recompiles and restarts the app)
     vim.keymap.set({ 'n', 'i' }, '<A-e>', function()
-      set_flutter_state('building', 'hot restart (Alt+e)')
       vim.cmd 'FlutterRestart'
     end, { desc = 'Flutter: Hot Restart' })
 
     -- Run with debugger (Alt+p): starts/continues the debug session
     vim.keymap.set({ 'n', 'i' }, '<A-p>', function()
-      set_flutter_state('building', 'debug run (Alt+p)')
-      require('dap').continue()
-    end, { desc = 'Flutter: Run with Debugger' })
+      _G.PratFlutterDebug()
+    end, { desc = 'Flutter: Run with Debugger (picks launch.json entry)' })
 
     -- Detailed status: is the app building, running, or stopped?
     vim.keymap.set('n', '<leader>fs', function()
-      local s = flutter_state.status
-      local secs = os.time() - flutter_state.since
-      local mins = math.floor(secs / 60)
-      local dur = mins > 0 and string.format('%dm%ds', mins, secs % 60) or (secs .. 's')
-      local icon = ({ building = '⏳', running = '🟢', stopped = '🛑' })[s] or '❔'
-      vim.notify(
-        ('Flutter app: %s %s\nIn this state for: %s\nLast event: %s'):format(icon, s:upper(), dur, flutter_state.last_event),
-        vim.log.levels.INFO,
-        { title = 'Flutter Status' }
-      )
+      local st = flutter_state
+      local secs = os.time() - st.since
+      local dur = secs >= 60 and ('%dm%ds'):format(math.floor(secs / 60), secs % 60) or (secs .. 's')
+      local lines = {
+        ('App: %s'):format((LABEL[st.status] ~= '' and LABEL[st.status] or '🛑 stopped')),
+        ('In this state for: %s'):format(dur),
+        ('Last event: %s'):format(st.last_event),
+      }
+      if st.config_name then
+        table.insert(lines, 'launch.json entry: ' .. st.config_name)
+      end
+      if st.device then
+        table.insert(lines, ('Device: %s · mode: %s'):format(st.device, st.mode or '?'))
+      end
+      if st.status == 'building' and st.detail then
+        table.insert(lines, 'Step: ' .. st.detail)
+      end
+      if st.pause_reason then
+        table.insert(lines, 'Paused because: ' .. st.pause_reason .. '  (F5 continue)')
+      end
+      if st.exit_code then
+        table.insert(lines, 'Exit code: ' .. tostring(st.exit_code))
+      end
+      vim.notify(table.concat(lines, '\n'), vim.log.levels.INFO, { title = 'Flutter Status' })
     end, { desc = 'Flutter: show app status' })
   end,
 }

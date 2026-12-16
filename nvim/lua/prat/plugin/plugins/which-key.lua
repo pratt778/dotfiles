@@ -75,6 +75,8 @@ return { -- Useful plugin to show you pending keybinds.
       { '<leader>n', group = '[N]otifications' },
       { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } },
       { '<leader>q', group = '[Q]uit / Session' },
+      { '<leader>G', group = '[G]it (graph, diff, history)' },
+      { '<leader>T', group = '[T]ests (run, debug, panel)' },
     },
   },
 }

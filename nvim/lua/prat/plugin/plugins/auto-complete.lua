@@ -25,6 +25,11 @@ return { -- Autocompletion
           'rafamadriz/friendly-snippets',
           config = function()
             require('luasnip.loaders.from_vscode').lazy_load()
+            -- My own Bloc / Cubit / Riverpod snippets (nvim/snippets/dart.json):
+            -- cubit, bloc, blocevent, blocstate, blocprovider, blocbuilder,
+            -- bloclistener, blocconsumer, read, watch, bloctest, notifier,
+            -- asyncnotifier, consumer
+            require('luasnip.loaders.from_vscode').lazy_load { paths = { vim.fn.stdpath 'config' .. '/snippets' } }
           end,
         },
       },

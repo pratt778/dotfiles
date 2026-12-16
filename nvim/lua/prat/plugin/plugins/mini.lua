@@ -196,10 +196,20 @@ return { -- Collection of various small independent plugins/modules
       statusline.section_location = function()
         -- Flutter run-status badge (⏳ building… / 🟢 running) when the app is up
         local badge = type(_G.FlutterAppStatus) == 'function' and _G.FlutterAppStatus() or ''
+        -- Device and app version from flutter-tools (only while an app is running)
+        local deco = vim.g.flutter_tools_decorations or {}
+        local parts = {}
         if badge ~= '' then
-          return badge .. ' │ %2l:%-2v'
+          table.insert(parts, badge)
         end
-        return '%2l:%-2v'
+        if badge ~= '' and deco.device and deco.device ~= '' then
+          table.insert(parts, '📱 ' .. deco.device)
+        end
+        if deco.app_version and deco.app_version ~= '' then
+          table.insert(parts, 'v' .. deco.app_version)
+        end
+        table.insert(parts, '%2l:%-2v')
+        return table.concat(parts, ' │ ')
       end
     end,
   },

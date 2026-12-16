@@ -130,6 +130,19 @@ and out.
   `prat.plugin`.
 - Upstream-only `.github/` workflow and issue-template files were dropped.
 - `.nvimlog` is now git-ignored since it is a runtime log.
+- Neovim 0.13 update:
+  - nvim-treesitter moved to the `main` branch (needs the `tree-sitter` CLI),
+    telescope to its latest release, flash.nvim updated; deprecated calls
+    replaced.
+  - Flutter: runs entries from `.vscode/launch.json` (flavors), shows the real
+    app state in the statusline, and has a debug console with search, filter
+    and error jumps.
+  - Debugging uses VS Code keys (`F5`, `F9`, `F10`, `F11`, `Shift+F5`).
+  - New: inline errors (tiny-inline-diagnostic), scrollbar markers
+    (satellite.nvim), git views (diffview), tests (neotest-dart), Bloc/Riverpod
+    snippets, `Shift+Up/Down` to move 5 lines.
+  - `nvim/README.md` and `nvim/CHEATSHEET.md` rewritten (`Space ?` opens the
+    cheatsheet inside Neovim).
 
 ### `i3/scripts/session_*` and `rofi/powermenu.sh`
 
