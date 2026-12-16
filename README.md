@@ -123,6 +123,9 @@ Logs land in `~/.local/state/i3-session/logs/{save,restore}.log`.
   `prat.configs` and `prat.plugin`.
 - Upstream-only `.github/` workflow and issue-template files were dropped, and
   the runtime `.nvimlog` is ignored.
+- Updated for Neovim 0.13 with VS Code-style Flutter debugging. Requirements,
+  setup and the plugin list are in [`nvim/README.md`](nvim/README.md); every
+  key is in [`nvim/CHEATSHEET.md`](nvim/CHEATSHEET.md).
 
 ## Apply Changes
 

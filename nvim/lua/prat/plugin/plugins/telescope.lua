@@ -1,5 +1,8 @@
 return {
   'nvim-telescope/telescope.nvim',
+  -- Latest stable release (v0.2.x). The old 0.1.x release breaks on Neovim 0.13
+  -- (treesitter 'range' error when Ctrl+O previews a file)
+  version = '*',
   cmd = {
     'Telescope',
     'TodoTelescope',

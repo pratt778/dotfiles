@@ -425,6 +425,11 @@ vim.keymap.set('n', '<C-PageUp>', '<cmd>bprevious<CR>', { desc = 'Previous tab (
 vim.keymap.set('n', '<C-u>', '<C-u>zz', { desc = 'half scroll and center cursor' })
 vim.keymap.set('n', '<C-d>', '<C-d>zz', { desc = 'half scroll and center cursor' })
 
+-- Fast move: hold Shift + Up/Down to move 5 lines at a time (also extends a selection).
+-- Not on Shift+J/K: J joins lines and K shows the hover docs of the word under the cursor.
+vim.keymap.set({ 'n', 'x' }, '<S-Down>', '5j', { desc = 'Move down 5 lines' })
+vim.keymap.set({ 'n', 'x' }, '<S-Up>', '5k', { desc = 'Move up 5 lines' })
+
 -- ── Select entire line ────────────────────────────────────────────────
 -- In Normal mode:  V  selects the whole current line (Visual line mode)
 --                  yy  yanks (copies) the whole line
@@ -447,3 +452,47 @@ vim.keymap.set('v', '<A-j>', ":m '>+1<CR>gv=gv", { desc = 'Move selection down' 
 -- Insert mode: move current line up / down (returns to insert after)
 vim.keymap.set('i', '<A-k>', '<Esc>:m .-2<CR>==gi', { desc = 'Move line up' })
 vim.keymap.set('i', '<A-j>', '<Esc>:m .+1<CR>==gi', { desc = 'Move line down' })
+
+-- ── Cheat sheet: Space ? ────────────────────────────────────────────────
+-- Opens nvim/CHEATSHEET.md in a big floating window (read-only).
+-- Inside: q / Esc close · / search · s fuzzy search · gO list of sections
+local function open_cheatsheet()
+  local path = vim.fn.stdpath 'config' .. '/CHEATSHEET.md'
+  if vim.fn.filereadable(path) == 0 then
+    return vim.notify('Cheat sheet not found: ' .. path, vim.log.levels.ERROR)
+  end
+  local buf = vim.fn.bufadd(path)
+  vim.fn.bufload(buf)
+  local width = math.min(120, math.floor(vim.o.columns * 0.9))
+  local height = math.floor(vim.o.lines * 0.85)
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = 'editor',
+    width = width,
+    height = height,
+    row = math.floor((vim.o.lines - height) / 2) - 1,
+    col = math.floor((vim.o.columns - width) / 2),
+    border = 'rounded',
+    title = ' Cheat sheet  ·  q close · / search · s fuzzy · gO sections ',
+    title_pos = 'center',
+  })
+  vim.bo[buf].modifiable = false
+  vim.bo[buf].readonly = true
+  vim.bo[buf].buflisted = false -- not shown as a tab
+  local wo = vim.wo[win]
+  wo.wrap, wo.linebreak = true, true
+  wo.number, wo.relativenumber, wo.signcolumn = false, false, 'no'
+  wo.conceallevel = 2 -- hide markdown symbols ( ** ` [](…) )
+  wo.cursorline = true
+  local function close()
+    if vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+  end
+  local o = { buffer = buf, nowait = true, silent = true }
+  vim.keymap.set('n', 'q', close, o)
+  vim.keymap.set('n', '<Esc>', close, o)
+  vim.keymap.set('n', 's', function()
+    require('telescope.builtin').current_buffer_fuzzy_find { previewer = false, prompt_title = 'Search the cheat sheet' }
+  end, o)
+end
+vim.keymap.set('n', '<leader>?', open_cheatsheet, { desc = 'Cheat sheet (all keys)' })

@@ -1,0 +1,8 @@
+{
+  "name": "prat-snippets",
+  "contributes": {
+    "snippets": [
+      { "language": ["dart"], "path": "./dart.json" }
+    ]
+  }
+}
